@@ -786,11 +786,13 @@ export function mergeDataDentWeb(
     if (patientData) {
       record.address = patientData.address;
       record.age = patientData.age;
-      if (record.visitDate === record.firstDate) {
-        record.visitType = "신환"; // New patient
-      } else {
-        record.visitType = "재진"; // Follow-up visit
-      }
+    }
+    // 신환/재진은 진료비통계의 「최초내원」으로만 판정한다.
+    // 장소별 환자 파일에 없는 환자(파일을 잘못 고른 경우 등)도 신환이 재진으로 바뀌지 않게 명단 유무와 분리.
+    if (record.firstDate && record.visitDate === record.firstDate) {
+      record.visitType = "신환"; // New patient
+    } else {
+      record.visitType = "재진"; // Follow-up visit
     }
   });
 
