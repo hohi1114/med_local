@@ -2216,12 +2216,14 @@ const handleProcessDataDoctorP2 = async (): Promise<void> => {
 
     setProgress(1);
 
-    const removeProgressListener = window.electron.onGeocodingProgress(
+    const diag = beginUploadDiagnostics();
+
+    const removeProgressListener = diag.electron.onGeocodingProgress(
       ({ current, total }) => setProgress(10 + (current / total) * 80)
     );
 
     try {
-      const merged = await window.electron.mergeFilesSeoulOne({
+      const merged = await diag.electron.mergeFilesSeoulOne({
         outpatient: await readFileBuffers(dailyIncome),
         inpatient: await readFileBuffers(patientFiles),
         reception: await readFileBuffers(placeFiles)
@@ -2230,18 +2232,21 @@ const handleProcessDataDoctorP2 = async (): Promise<void> => {
       setProgress(10);
 
       const token = getCookie("accessToken");
-      const processed = await window.electron.processDataLocallySeoulOne(
+      const processed = await diag.electron.processDataLocallySeoulOne(
         merged.records,
         token
       );
       setProgress(95);
 
-      await uploadDataToBackendSeoulOne(token, processed, merged.uploadedDates);
+      await diag.trackUpload(
+        uploadDataToBackendSeoulOne(token, processed, merged.uploadedDates)
+      );
       setProgress(100);
       fetchUploadedDates();
       openNotification("success", "데이터 업로드 완료", "모든 데이터가 성공적으로 처리되었습니다.");
     } catch (error) {
       console.error("❌ Error processing SeoulOne data:", error);
+      diag.fail(error);
       openNotification(
         "error",
         "데이터 처리 실패",
