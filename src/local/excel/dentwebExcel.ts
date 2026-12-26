@@ -177,10 +177,36 @@ export async function parseDaysFilesDentweb(
   return data;
 }
 
+// 생년월일 셀 값을 "YYYY-MM-DD" 로 맞춘다.
+// 지역별분포 파일은 날짜 셀(→ dateNF 로 YYYY-MM-DD), 내원경로분포 파일은 "19991008" 같은 8자리 문자열로 온다.
+function normalizeBirthDate(value: any): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") {
+    // 8자리 숫자(19991008)로 들어온 경우
+    if (value >= 19000101 && value <= 21001231) {
+      const s = String(value);
+      return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    }
+    // 엑셀 날짜 시리얼
+    const d = XLSX.SSF.parse_date_code(value);
+    if (!d) return null;
+    return `${d.y}-${String(d.m).padStart(2, "0")}-${String(d.d).padStart(2, "0")}`;
+  }
+  const str = String(value).trim();
+  const digits = str.replace(/[^0-9]/g, "");
+  if (/^\d{8}$/.test(digits)) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+  }
+  return str;
+}
+
+// 장소별 환자 파일: 덴트웹 「내원환자지역별분포」·「내원환자내원경로분포」 모두 받는다.
+// 두 파일 다 첫 시트는 요약표, 둘째 시트부터 그룹(지역·내원경로)별 신환 명단이다.
+// 예전에는 둘째 시트만 읽어서, 내원경로분포 파일이 올라오면 첫 경로(「직장, 집 근처」) 신환만 잡혔다(2026-12-14 하양오늘치과).
 export async function parsePlaceFilesDentWeb(
   fileBuffers: ArrayBuffer[]
 ): Promise<PatientDataDentWeb[]> {
-  let data: PatientDataDentWeb[] = [];
+  const byChart = new Map<number, PatientDataDentWeb>();
 
   for (const buffer of fileBuffers) {
     const workbook = XLSX.read(buffer, {
@@ -192,72 +218,78 @@ export async function parsePlaceFilesDentWeb(
       continue; // Skip this file
     }
 
-    const worksheet = workbook.Sheets[workbook.SheetNames[1]];
-
-    const jsonData = XLSX.utils.sheet_to_json<any>(worksheet, {
-      header: 1,
-      range: 0,
-      raw: false,
-      dateNF: "YYYY-MM-DD",
-    });
-
-    if (jsonData.length < 2) {
-      console.error(`❌ Sheet ${workbook.SheetNames[1]} has insufficient data`);
-      continue;
-    }
-
-    // Get header row
-    const headers = jsonData[0] || [];
-
-    // Find the index for each required column
-    const chartNumberIndex = headers.findIndex(
-      (col: any) => col === "차트번호"
-    );
-    const birthDateIndex = headers.findIndex((col: any) => col === "생년월일");
-    const addressIndex = headers.findIndex((col: any) => col === "주소");
-
-    if (
-      chartNumberIndex === -1 ||
-      birthDateIndex === -1 ||
-      addressIndex === -1
+    for (
+      let sheetIndex = 1;
+      sheetIndex < workbook.SheetNames.length;
+      sheetIndex++
     ) {
-      console.error(
-        `❌ Required columns not found in sheet ${workbook.SheetNames[1]}`
-      );
-      continue; // Skip this sheet
-    }
+      const sheetName = workbook.SheetNames[sheetIndex];
+      const worksheet = workbook.Sheets[sheetName];
 
-    for (let i = 1; i < jsonData.length; i++) {
-      const row = jsonData[i];
-
-      // Skip rows where chart number is missing
-      if (!row[chartNumberIndex] || !row[birthDateIndex]) {
-        continue;
-      }
-
-      const chartNumber = Number(row[chartNumberIndex]);
-      if (isNaN(chartNumber)) {
-        continue;
-      }
-
-      let age = 0;
-      const birthDateValue = row[3];
-
-      if (birthDateValue) {
-        age = calculateAge(birthDateValue);
-      }
-
-      // Normalize age if it's a valid number
-      let normalizedAge = !isNaN(age) ? normalizeAge(age) : 0;
-
-      const address = row[addressIndex] || "N/D";
-
-      data.push({
-        chartNumber,
-        age: normalizedAge,
-        address: typeof address === "string" ? address : String(address),
+      const jsonData = XLSX.utils.sheet_to_json<any>(worksheet, {
+        header: 1,
+        range: 0,
+        raw: false,
+        dateNF: "YYYY-MM-DD",
       });
+
+      if (jsonData.length < 2) {
+        continue; // 빈 그룹 시트(신환 0명)
+      }
+
+      // Get header row
+      const headers = jsonData[0] || [];
+
+      const chartNumberIndex = headers.findIndex(
+        (col: any) => col === "차트번호"
+      );
+      const birthDateIndex = headers.findIndex(
+        (col: any) => col === "생년월일"
+      );
+      const addressIndex = headers.findIndex((col: any) => col === "주소");
+
+      if (
+        chartNumberIndex === -1 ||
+        birthDateIndex === -1 ||
+        addressIndex === -1
+      ) {
+        console.error(`❌ Required columns not found in sheet ${sheetName}`);
+        continue; // Skip this sheet
+      }
+
+      for (let i = 1; i < jsonData.length; i++) {
+        const row = jsonData[i];
+
+        // Skip rows where chart number is missing
+        if (!row || !row[chartNumberIndex] || !row[birthDateIndex]) {
+          continue;
+        }
+
+        const chartNumber = Number(row[chartNumberIndex]);
+        if (isNaN(chartNumber)) {
+          continue;
+        }
+
+        let age = NaN;
+        const birthDate = normalizeBirthDate(row[birthDateIndex]);
+        if (birthDate) {
+          age = calculateAge(birthDate);
+        }
+
+        // Normalize age if it's a valid number
+        const normalizedAge = !isNaN(age) ? normalizeAge(age) : 0;
+
+        const address = row[addressIndex] || "N/D";
+
+        if (!byChart.has(chartNumber)) {
+          byChart.set(chartNumber, {
+            chartNumber,
+            age: normalizedAge,
+            address: typeof address === "string" ? address : String(address),
+          });
+        }
+      }
     }
   }
-  return data;
+  return [...byChart.values()];
 }
