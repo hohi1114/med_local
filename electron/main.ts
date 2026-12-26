@@ -79,6 +79,8 @@ import {
   parsePatientRouteSimEmr,
 } from "../src/local/excel/simEmrExcel";
 
+import { mergeSeoulOneFiles } from "../src/local/seoulOneMerge";
+import { processDataLocallySeoulOne } from "../src/local/seoulOneProcessing";
 
 import {
   mergeDataDentWeb,
@@ -539,6 +541,15 @@ ipcMain.handle("parse-patient-list-bit2", async (event, fileBuffers) => {
     }
   });
 
+  ipcMain.handle("merge-files-seoulone", async (_event, files) => {
+    try {
+      return mergeSeoulOneFiles(files);
+    } catch (error) {
+      console.error("Error merging SeoulOne files:", error);
+      throw error;
+    }
+  });
+
   ipcMain.handle("parse-daily-visit-simemr", async (event, fileBuffers) => {
     try {
       return await parseDailyVisitSimEmr(fileBuffers);
@@ -754,6 +765,24 @@ ipcMain.handle("parse-patient-list-bit2", async (event, fileBuffers) => {
         );
       } catch (error) {
         console.error("Error processing SmartNC data:", error);
+        throw error;
+      }
+    }
+  );
+
+  ipcMain.handle(
+    "process-data-locally-seoulone",
+    async (event, records, accessToken) => {
+      try {
+        return await processDataLocallySeoulOne(
+          records,
+          accessToken,
+          (current, total) => {
+            event.sender.send("geocoding-progress", { current, total });
+          }
+        );
+      } catch (error) {
+        console.error("Error processing SeoulOne data:", error);
         throw error;
       }
     }

@@ -44,7 +44,41 @@ export type AverageGrowth = {
 
 type TopRegion = Region[];
 
+type DiffRate = number | null;
+
+// 외래/입원을 나눠 보여주는 EMR(서울원)에서만 내려온다. 입원은 입원일 기준.
+export interface CareSplit {
+  outpatient: {
+    total_cost: number;
+    visit_count: number;
+    sinhwan_visit_count: number;
+    revisit_count: number;
+    average_cost: number;
+    diff_rates: Record<
+      | "total_cost"
+      | "visit_count"
+      | "sinhwan_visit_count"
+      | "revisit_count"
+      | "average_cost",
+      DiffRate
+    >;
+  };
+  inpatient: {
+    total_cost: number;
+    admission_count: number;
+    average_cost: number;
+    average_days: number;
+    diff_rates: Record<
+      "total_cost" | "admission_count" | "average_cost" | "average_days",
+      DiffRate
+    >;
+  };
+  inpatient_cost_by_date: Record<string, number>;
+  inpatient_count_by_date: Record<string, number>;
+}
+
 export interface DashBoard {
+  care_split?: CareSplit;
   total_visit_count: number;
   total_cost: number;
   chojin_rejin_visit_count: number;

@@ -59,6 +59,17 @@ declare global {
       parsePatientAddressSmartNC: (fileBuffers: ArrayBuffer[]) => Promise<any>;
       parsePatientListSmartNC: (fileBuffers: ArrayBuffer[]) => Promise<any>;
 
+      // SeoulOne (서울원병원: 외래/입원 분리)
+      mergeFilesSeoulOne: (
+        files: import("../local/seoulOneMerge").SeoulOneFiles
+      ) => Promise<import("../local/seoulOneMerge").SeoulOneMergeResult>;
+      processDataLocallySeoulOne: (
+        records: import("../local/seoulOneMerge").MergedDataSeoulOne[],
+        accessToken: string
+      ) => ReturnType<
+        typeof import("../local/seoulOneProcessing").processDataLocallySeoulOne
+      >;
+
       // File processing - SimEMR
       parseDailyVisitSimEmr: (fileBuffers: ArrayBuffer[]) => Promise<any>;
       parsePatientRouteSimEmr: (fileBuffers: ArrayBuffer[]) => Promise<any>;

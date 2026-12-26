@@ -8,6 +8,7 @@ import { Progress, notification } from "antd";
 import UploadedCalendar from "../components/upload_data/UploadedCalendar.tsx";
 import Loading from "../components/common/Loading.tsx";
 import { getUserEMR } from "../utils/api/apis";
+import type { SeoulOneMergeResult } from "../local/seoulOneMerge";
 import { API_BASE_URL } from "../utils/api/config";
 import ContentHeader from "../components/common/layout/ContentHeader.tsx";
 import RequireSubscribe from "../components/common/RequireSubscribe.tsx";
@@ -296,6 +297,35 @@ export async function uploadDataToBackendSimEmr(
 }
 
 
+type ProcessedSeoulOne = Awaited<
+  ReturnType<typeof window.electron.processDataLocallySeoulOne>
+>;
+
+export async function uploadDataToBackendSeoulOne(
+  token: string,
+  processedData: ProcessedSeoulOne,
+  uploadedDates: string[]
+): Promise<ProcessDataResponse> {
+  try {
+    const response = await axios.post<ProcessDataResponse>(
+      `${API_BASE_URL}/data/seoulone`,
+      {
+        processedRecords: processedData.patient_records,
+        date_location_groups: processedData.date_location_groups,
+        uploadedDates
+      },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return response.data;
+  } catch (error) {
+    const detail = axios.isAxiosError(error) ? error.response?.data?.error : null;
+    throw new Error(detail || "서버에 저장하지 못했습니다. 다시 업로드해주세요.");
+  }
+}
+
+const readFileBuffers = (files: FileList): Promise<ArrayBuffer[]> =>
+  Promise.all(Array.from(files).map((file) => file.arrayBuffer()));
+
 export async function uploadDataToBackendSmartNC(
   token: string,
   processedData: ProcessDataPayload
@@ -547,7 +577,7 @@ export async function uploadDataToBackendDoctorP(
 }
 
 const UpdateDataPage = () => {
-  const [dataType, setDataType] = useState<"euisarang" | "egis" | "dentweb" | "orm" | "vegas" | "vegas2" | "hanchart" | "doctorp" | "doctorp2" | "cChart" | "bit" | "bit2" | "neo" | "smartnc" | "simemr">(
+  const [dataType, setDataType] = useState<"euisarang" | "egis" | "dentweb" | "orm" | "vegas" | "vegas2" | "hanchart" | "doctorp" | "doctorp2" | "cChart" | "bit" | "bit2" | "neo" | "smartnc" | "simemr" | "seoulone">(
     "euisarang"
   ); // Track data type
   const [daysFiles, setDaysFiles] = useState<FileList | null>(null); // Euisarang
@@ -599,7 +629,8 @@ const UpdateDataPage = () => {
           emrType === "bit2" ||
           emrType === "neo" ||
           emrType === "smartnc" ||
-          emrType === "simemr"
+          emrType === "simemr" ||
+          emrType === "seoulone"
         ) {
           setDataType(emrType);
         }
@@ -2117,6 +2148,64 @@ const handleProcessDataDoctorP2 = async (): Promise<void> => {
     }
   };
 
+  const notifySeoulOneMerge = ({ summary, warnings }: SeoulOneMergeResult) => {
+    const won = (cost: number) => `${cost.toLocaleString()}원`;
+    openNotification(
+      "success",
+      "파일 합계 확인",
+      `외래 ${summary.outpatientCount}건 ${won(summary.outpatientCost)}, ` +
+        `입원(퇴원 정산) ${summary.inpatientCount}건 ${won(summary.inpatientCost)}`
+    );
+    warnings.forEach((warning) =>
+      api.warning({ message: "확인 필요", description: warning, placement: "topRight", duration: 0 })
+    );
+  };
+
+  const handleProcessDataSeoulOne = async (): Promise<void> => {
+    if (!dailyIncome || !patientFiles || !placeFiles) {
+      openNotification("warning", "파일 누락", "모든 파일을 업로드해주세요.");
+      return;
+    }
+
+    setProgress(1);
+
+    const removeProgressListener = window.electron.onGeocodingProgress(
+      ({ current, total }) => setProgress(10 + (current / total) * 80)
+    );
+
+    try {
+      const merged = await window.electron.mergeFilesSeoulOne({
+        outpatient: await readFileBuffers(dailyIncome),
+        inpatient: await readFileBuffers(patientFiles),
+        reception: await readFileBuffers(placeFiles)
+      });
+      notifySeoulOneMerge(merged);
+      setProgress(10);
+
+      const token = getCookie("accessToken");
+      const processed = await window.electron.processDataLocallySeoulOne(
+        merged.records,
+        token
+      );
+      setProgress(95);
+
+      await uploadDataToBackendSeoulOne(token, processed, merged.uploadedDates);
+      setProgress(100);
+      fetchUploadedDates();
+      openNotification("success", "데이터 업로드 완료", "모든 데이터가 성공적으로 처리되었습니다.");
+    } catch (error) {
+      console.error("❌ Error processing SeoulOne data:", error);
+      openNotification(
+        "error",
+        "데이터 처리 실패",
+        error instanceof Error ? error.message : "알 수 없는 오류가 발생했습니다."
+      );
+      setProgress(0);
+    } finally {
+      removeProgressListener();
+    }
+  };
+
   const handleProcessDataSmartNC = async (): Promise<void> => {
     if (!dailyIncome || !placeFiles || !patientFiles) {
       openNotification("warning", "파일 누락", "모든 파일을 업로드해주세요.");
@@ -2235,6 +2324,8 @@ const handleProcessDataDoctorP2 = async (): Promise<void> => {
       handleProcessDataSmartNC();
     } else if (dataType === "simemr") {
       handleProcessDataSimEmr();
+    } else if (dataType === "seoulone") {
+      handleProcessDataSeoulOne();
     } else if (dataType === "doctorp2") {
       handleProcessDataDoctorP2();
     } else {
@@ -2248,7 +2339,7 @@ const handleProcessDataDoctorP2 = async (): Promise<void> => {
     if (dataType === "euisarang" || dataType === "dentweb" || dataType === "orm" || dataType === "cChart") {
       return !daysFiles || !placeFiles || progress > 0;
     }
-    if (dataType === "smartnc") {
+    if (dataType === "smartnc" || dataType === "seoulone") {
       return !dailyIncome || !placeFiles || !patientFiles || progress > 0;
     }
     if (dataType === "vegas2") {
@@ -2418,6 +2509,23 @@ const handleProcessDataDoctorP2 = async (): Promise<void> => {
               <FileUpload
                 title="내원일별 환자명부"
                 onFilesUploaded={(files) => setPatientFiles(files)}
+              />
+            </>
+          )}
+
+          {dataType === "seoulone" && (
+            <>
+              <FileUpload
+                title="외래 수납 내역 (작업일, 병록번호, 총액)"
+                onFilesUploaded={(files) => setDailyIncome(files)}
+              />
+              <FileUpload
+                title="입원수납 현황 (입원일자, 퇴원일자, 총진료비)"
+                onFilesUploaded={(files) => setPatientFiles(files)}
+              />
+              <FileUpload
+                title="접수자 명부 (나이, 주소, 초재진, 내원동기)"
+                onFilesUploaded={(files) => setPlaceFiles(files)}
               />
             </>
           )}

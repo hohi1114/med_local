@@ -30,6 +30,8 @@ import BaseMultipleLineChart from "../components/medi_map/chart/BaseMultipleLine
 import { usePrivateDataChart } from "../hooks/usePrivateDataChart";
 import AgeSummaryStrip from "../components/dashboard/AgeSummaryStrip";
 import { useCostBasis } from "../hooks/useCostBasis";
+import CareSplitSection from "../components/dashboard/CareSplitSection";
+import CareRevenueChart from "../components/dashboard/CareRevenueChart";
 
 const LOADING_CONTENT = "데이터를 불러오는 중입니다.";
 
@@ -66,6 +68,8 @@ export default function DashBoardPage() {
   const { costBasis, setCostBasis, hasNonTaxableCost, dashboardData } =
     useCostBasis(rawDashboardInfoData);
   const dashboardInfoData = dashboardData;
+  // 외래/입원을 나눠 보여주는 병원(서울원)에서만 값이 있다
+  const careSplit = dashboardInfoData?.care_split;
 
   const {
     chartType,
@@ -222,41 +226,50 @@ export default function DashBoardPage() {
               </CostBasisContainer>
             )}
 
-            <CardGrid
-              ref={tutorialRefs.tutorialRef2}
-              className={
-                tutorialStep === 1 && startTutorial ? "tutorial-highlight" : ""
-              }
-            >
-              <DashboardStats
-                title={"누적 매출"}
-                value={dashboardInfoData.total_cost}
-                diffRate={dashboardInfoData.diff_rates.total_cost}
+            {careSplit ? (
+              <CareSplitSection
+                data={careSplit}
+                totalCost={dashboardInfoData.total_cost}
+                totalCostDiffRate={dashboardInfoData.diff_rates.total_cost}
                 buttonType={buttonType}
-                currencySymbol="₩"
               />
-              <DashboardStats
-                title={"전체 환자 수"}
-                value={dashboardInfoData.total_visit_count}
-                diffRate={dashboardInfoData.diff_rates.total_visit_count}
-                buttonType={buttonType}
-                currencySymbol="명"
-              />
-              <DashboardStats
-                title={"신규 환자 수"}
-                value={dashboardInfoData.sinhwan_visit_count}
-                diffRate={dashboardInfoData.diff_rates.sinhwan_visit_count}
-                buttonType={buttonType}
-                currencySymbol="명"
-              />
-              <DashboardStats
-                title={"재방문 환자 수"}
-                value={dashboardInfoData.chojin_rejin_visit_count}
-                diffRate={dashboardInfoData.diff_rates.chojin_rejin_visit_count}
-                buttonType={buttonType}
-                currencySymbol="명"
-              />
-            </CardGrid>
+            ) : (
+              <CardGrid
+                ref={tutorialRefs.tutorialRef2}
+                className={
+                  tutorialStep === 1 && startTutorial ? "tutorial-highlight" : ""
+                }
+              >
+                <DashboardStats
+                  title={"누적 매출"}
+                  value={dashboardInfoData.total_cost}
+                  diffRate={dashboardInfoData.diff_rates.total_cost}
+                  buttonType={buttonType}
+                  currencySymbol="₩"
+                />
+                <DashboardStats
+                  title={"전체 환자 수"}
+                  value={dashboardInfoData.total_visit_count}
+                  diffRate={dashboardInfoData.diff_rates.total_visit_count}
+                  buttonType={buttonType}
+                  currencySymbol="명"
+                />
+                <DashboardStats
+                  title={"신규 환자 수"}
+                  value={dashboardInfoData.sinhwan_visit_count}
+                  diffRate={dashboardInfoData.diff_rates.sinhwan_visit_count}
+                  buttonType={buttonType}
+                  currencySymbol="명"
+                />
+                <DashboardStats
+                  title={"재방문 환자 수"}
+                  value={dashboardInfoData.chojin_rejin_visit_count}
+                  diffRate={dashboardInfoData.diff_rates.chojin_rejin_visit_count}
+                  buttonType={buttonType}
+                  currencySymbol="명"
+                />
+              </CardGrid>
+            )}
           </SectionContainer>
 
           {renderGuideDescription(2)}
@@ -287,15 +300,23 @@ export default function DashBoardPage() {
                   />
                 </div>
 
-                <BaseMultipleLineChart
-                  data={formatLineChartData(chartType)}
-                  xField="date"
-                  yField="value"
-                  colorField="category"
-                  labelFormatterY={formatYAxisLabelForLineChart}
-                  height={500}
-                  valueXSymbol={chartType === 1 ? " ₩" : " 명"}
-                />
+                {careSplit && chartType === 1 ? (
+                  <CareRevenueChart
+                    costByDate={dashboardInfoData.cost_by_date}
+                    careSplit={careSplit}
+                    height={500}
+                  />
+                ) : (
+                  <BaseMultipleLineChart
+                    data={formatLineChartData(chartType)}
+                    xField="date"
+                    yField="value"
+                    colorField="category"
+                    labelFormatterY={formatYAxisLabelForLineChart}
+                    height={500}
+                    valueXSymbol={chartType === 1 ? " ₩" : " 명"}
+                  />
+                )}
               </Card>
             </CardGrid>
           </SectionContainer>

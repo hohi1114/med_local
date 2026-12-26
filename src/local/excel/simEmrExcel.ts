@@ -50,7 +50,7 @@ function fixMojibake(value: any): any {
   }
 }
 
-function readRows(buffer: ArrayBuffer): any[][] {
+export function readRows(buffer: ArrayBuffer): any[][] {
   const format = detectFormat(buffer);
   const rows: any[][] = [];
 
@@ -84,7 +84,7 @@ function readRows(buffer: ArrayBuffer): any[][] {
 }
 
 // 다양한 환자번호 표기("000000020303", "20303 ", "20-303" 등)를 숫자로 정규화한다.
-function parseChartNumber(raw: any): number {
+export function parseChartNumber(raw: any): number {
   if (raw === null || raw === undefined || raw === "") return NaN;
   if (typeof raw === "number") return raw;
   const digitsOnly = String(raw).trim().replace(/[^0-9]/g, "");
@@ -93,11 +93,11 @@ function parseChartNumber(raw: any): number {
   return Number(stripped);
 }
 
-function isValidChartNumber(chartNumber: number): boolean {
+export function isValidChartNumber(chartNumber: number): boolean {
   return !isNaN(chartNumber) && chartNumber > 0 && chartNumber <= MAX_INT4;
 }
 
-function excelSerialToDateString(raw: any): string {
+export function excelSerialToDateString(raw: any): string {
   if (typeof raw === "number") {
     const excelDate = XLSX.SSF.parse_date_code(raw);
     return `${excelDate.y}-${String(excelDate.m).padStart(2, "0")}-${String(
@@ -113,7 +113,7 @@ function excelSerialToDateString(raw: any): string {
   return String(raw ?? "").replace(/\([^)]*\)$/, "").trim();
 }
 
-function parseAmount(value: any): number {
+export function parseAmount(value: any): number {
   if (value === null || value === undefined || value === "") return 0;
   const str = String(value).trim().replace(/,/g, "").replace(/[^\d.-]/g, "");
   const amount = Number(str);

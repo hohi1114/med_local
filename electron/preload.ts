@@ -96,6 +96,12 @@ contextBridge.exposeInMainWorld("electron", {
   parsePatientListSmartNC: (fileBuffers: ArrayBuffer[]) =>
     ipcRenderer.invoke("parse-patient-list-smartnc", fileBuffers),
 
+  // SeoulOne (서울원병원: 외래/입원 분리)
+  mergeFilesSeoulOne: (files: any) =>
+    ipcRenderer.invoke("merge-files-seoulone", files),
+  processDataLocallySeoulOne: (records: any[], accessToken: string) =>
+    ipcRenderer.invoke("process-data-locally-seoulone", records, accessToken),
+
   // File processing - SimEMR
   parseDailyVisitSimEmr: (fileBuffers: ArrayBuffer[]) =>
     ipcRenderer.invoke("parse-daily-visit-simemr", fileBuffers),
