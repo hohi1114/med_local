@@ -5,7 +5,7 @@ type CardWithChangeProps = {
   title: string;
   value: number;
   pastValue?: number | string;
-  diffRate: number;
+  diffRate: number | null; // null = 이전 기간 값이 0이라 비교 불가
   buttonType: string | null;
   currencySymbol?: string;
 };
@@ -17,7 +17,7 @@ const DashboardStats: React.FC<CardWithChangeProps> = ({
   buttonType,
   currencySymbol = "₩"
 }) => {
-  const isDecreased = diffRate < 0;
+  const isDecreased = diffRate !== null && diffRate < 0;
 
   return (
     <Card>
@@ -27,18 +27,20 @@ const DashboardStats: React.FC<CardWithChangeProps> = ({
           {value?.toLocaleString()}
           {currencySymbol}
         </Value>
-        <div style={{ display: "flex", gap: 1.5 }}>
-          {diffRate >= 0 ? (
-            <img src="/images/arrow_up.svg" alt="increase" />
-          ) : (
-            <img src="/images/arrow_down.svg" alt="decrease" />
-          )}
-          <Percentage isDecreased={isDecreased}>{diffRate} %</Percentage>
-        </div>
+        {diffRate !== null && (
+          <div style={{ display: "flex", gap: 1.5 }}>
+            {diffRate >= 0 ? (
+              <img src="/images/arrow_up.svg" alt="increase" />
+            ) : (
+              <img src="/images/arrow_down.svg" alt="decrease" />
+            )}
+            <Percentage isDecreased={isDecreased}>{diffRate} %</Percentage>
+          </div>
+        )}
       </ValueWrapper>
       <SubText>
         {buttonType || "동일기간"} 전 {title}{" "}
-        {value === 0
+        {value === 0 || diffRate === null
           ? 0
           : Math.ceil(value / (1 + diffRate / 100)).toLocaleString() || 0}
         {currencySymbol}
